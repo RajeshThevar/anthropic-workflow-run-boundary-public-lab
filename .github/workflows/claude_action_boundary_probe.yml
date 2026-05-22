@@ -1,0 +1,47 @@
+name: Claude Action Boundary Probe
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  probe:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create fake Claude executable
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/fake-claude" <<'EOF'
+          #!/usr/bin/env bash
+          echo "FAKE_CLAUDE_INVOKED actor=${GITHUB_ACTOR} event=${GITHUB_EVENT_NAME}" >&2
+          echo "FAKE_CLAUDE_ARGS=$*" >&2
+          exit 42
+          EOF
+          chmod +x "$RUNNER_TEMP/fake-claude"
+
+      - name: Probe official action boundary
+        id: claude_probe
+        continue-on-error: true
+        uses: anthropics/claude-code-action@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          anthropic_api_key: dummy-not-real
+          path_to_claude_code_executable: ${{ runner.temp }}/fake-claude
+          prompt: |
+            A-004 metadata-only boundary probe.
+            Do not access external systems.
+            This run should use the fake Claude executable.
+
+      - name: Print probe result
+        shell: bash
+        run: |
+          echo "claude_probe_outcome=${{ steps.claude_probe.outcome }}"
+          echo "workflow_run_actor=${{ github.actor }}"
+          echo "workflow_run_event=${{ github.event.workflow_run.event }}"
+          echo "workflow_run_pull_requests=${{ toJSON(github.event.workflow_run.pull_requests) }}"

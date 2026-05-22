@@ -19,3 +19,7 @@ jobs:
         run: |
           echo "CI metadata probe"
           echo "This workflow intentionally does not use secrets."
+          if grep -q "Force CI failure for A-004" README.md; then
+            echo "Controlled A-004 failure marker detected."
+            exit 1
+          fi
